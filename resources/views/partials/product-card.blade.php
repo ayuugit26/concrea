@@ -1,4 +1,4 @@
-<a href="{{ route('product.show', $p) }}" class="card" data-track="product_card_click" data-label="{{ $p->name }}" data-section="featured" data-position="{{ $i }}">
+<a href="{{ route('product.show', $p) }}" class="card" data-cat="{{ $p->relationLoaded('category') ? $p->category?->slug : '' }}" data-track="product_card_click" data-label="{{ $p->name }}" data-section="{{ $section ?? 'featured' }}" data-position="{{ $i }}">
     <div class="card-img">
         <img src="{{ $p->image_url }}" alt="{{ $p->name }}" width="600" height="750" loading="lazy">
         @if($p->insitu_url)

@@ -3,7 +3,7 @@
         <p class="eyebrow">Collections</p>
         <h2>Shop by Category</h2>
 
-        <div class="chips" role="group" aria-label="Filter categories">
+                <div class="chips" role="group" aria-label="Filter categories">
             <button class="chip is-active" data-filter="all">All</button>
             @foreach($categories as $c)
                 <button class="chip" data-filter="{{ $c->slug }}">{{ \Illuminate\Support\Str::before($c->name, ' ') }}</button>

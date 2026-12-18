@@ -10,6 +10,7 @@
         @include('partials.spotlight')
         @include('partials.categories')
         @include('partials.featured')
+        @include('partials.catalog')
         @include('partials.finishes')
         @include('partials.about')
         @include('partials.customization')

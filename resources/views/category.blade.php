@@ -1,3 +1,4 @@
+-- Active: 1773655574797@@127.0.0.1@3306@concrea
 @extends('layouts.app')
 
 @section('title', $category->name . ' | CONCREA')

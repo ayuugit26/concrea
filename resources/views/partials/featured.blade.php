@@ -1,4 +1,4 @@
-<section class="section" style="padding-top:0">
+<section class="section" id="featured" style="padding-top:0"></section>
     <div class="wrap">
         <div class="feat-head">
             <div>
@@ -16,7 +16,7 @@
             @foreach($featured as $p)
                 @include('partials.product-card', ['p' => $p, 'i' => $loop->iteration])
             @endforeach
-            <a href="{{ route('home') }}#collection" class="card card-all" data-track="product_card_click" data-label="view_all" data-section="featured">View all pieces →</a>
+            <a href="{{ route('home') }}#catalog" class="card card-all" data-track="product_card_click" data-label="view_all" data-section="featured">View all pieces →</a>
         </div>
     </div>
 </section>

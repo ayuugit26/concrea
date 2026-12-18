@@ -21,15 +21,43 @@
     try { sessionStorage.setItem('announce-closed', '1'); } catch (_) {}
   });
 
-  /* ---------- Header: solid setelah 80px, sembunyi saat scroll turun ---------- */
-  const header = $('#header');
-  let lastY = window.scrollY;
-  window.addEventListener('scroll', () => {
-    const y = window.scrollY;
+  /* ---------- Header: solid, auto-hide, progress bar ---------- */
+  const header = $('#header'), progress = $('#progress');
+  const root = document.documentElement;
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let lastY = window.scrollY, rafId = 0;
+  const syncHeader = () => {
+    rafId = 0;
+    const y = window.scrollY, delta = y - lastY;
     header.classList.toggle('is-solid', y > 80);
-    header.classList.toggle('is-hidden', y > lastY && y > 200);
-    lastY = y;
-  }, { passive: true });
+    if (Math.abs(delta) > 6) {
+      const hide = delta > 0 && y > 200 && !header.matches(':focus-within');
+      header.classList.toggle('is-hidden', hide);
+      root.style.setProperty('--sticky-top', hide ? '0px' : header.offsetHeight + 'px');
+      lastY = y;
+    }
+    if (progress) {
+      const max = root.scrollHeight - window.innerHeight;
+      progress.style.transform = `scaleX(${max > 0 ? Math.min(1, y / max) : 0})`;
+    }
+  };
+  window.addEventListener('scroll', () => { if (!rafId) rafId = requestAnimationFrame(syncHeader); }, { passive: true });
+  syncHeader();
+
+  /* ---------- Scrollspy: tandai menu sesuai section yang terlihat ---------- */
+  const spyLinks = $$('.header-nav a[data-spy]');
+  const spyMap = new Map();
+  spyLinks.forEach(a => a.dataset.spy.split(' ').forEach(id => spyMap.set(id, a)));
+  const spyTargets = [...spyMap.keys()].map(id => document.getElementById(id)).filter(Boolean);
+  if (spyTargets.length && 'IntersectionObserver' in window) {
+    const spy = new IntersectionObserver(entries => entries.forEach(e => {
+      if (!e.isIntersecting) return;
+      spyLinks.forEach(a => { a.classList.remove('is-current'); a.removeAttribute('aria-current'); });
+      const link = spyMap.get(e.target.id);
+      link.classList.add('is-current'); link.setAttribute('aria-current', 'true');
+    }), { rootMargin: '-40% 0px -55% 0px' });
+    spyTargets.forEach(t => spy.observe(t));
+  }
 
   /* ---------- Menu fullscreen + focus trap ---------- */
   const menu = $('#menu'), openBtn = $('#menu-open'), closeBtn = $('#menu-close');
@@ -54,13 +82,55 @@
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   });
 
-  /* ---------- Filter chip kategori ---------- */
-  $$('.chip').forEach(chip => chip.addEventListener('click', () => {
-    $$('.chip').forEach(c => c.classList.remove('is-active'));
-    chip.classList.add('is-active');
-    const f = chip.dataset.filter;
-    $$('.cat').forEach(c => c.hidden = f !== 'all' && c.dataset.cat !== f);
-  }));
+  /* ---------- Katalog: filter produk nyata ---------- */
+  const catalog = $('#catalog');
+  if (catalog) {
+    const chips = $$('.chip[data-filter]', catalog);
+    const cards = $$('#catalog-grid .card', catalog);
+    const grid = $('#catalog-grid'), count = $('#catalog-count'), empty = $('#catalog-empty');
+    const valid = new Set(chips.map(c => c.dataset.filter));
+    let played = false;
+
+    const play = list => list.forEach((card, i) => {
+      card.style.setProperty('--i', Math.min(i, 8));
+      card.classList.remove('is-in'); void card.offsetWidth; card.classList.add('is-in');
+    });
+
+    const apply = (f, { push = true } = {}) => {
+      if (!valid.has(f)) f = 'all';
+      chips.forEach(c => {
+        const on = c.dataset.filter === f;
+        c.classList.toggle('is-active', on); c.setAttribute('aria-pressed', on);
+      });
+      const shown = [];
+      cards.forEach(card => {
+        const show = f === 'all' || card.dataset.cat === f;
+        card.hidden = !show;
+        if (show) shown.push(card);
+      });
+      count.textContent = `${shown.length} ${shown.length === 1 ? 'piece' : 'pieces'}`;
+      empty.hidden = shown.length > 0;
+      if (push) {
+        const u = new URL(location.href);
+        f === 'all' ? u.searchParams.delete('cat') : u.searchParams.set('cat', f);
+        history.replaceState(null, '', u);
+      }
+      return shown;
+    };
+
+    chips.forEach(chip => chip.addEventListener('click', () => {
+      played = true;
+      play(apply(chip.dataset.filter));
+    }));
+
+    apply(new URLSearchParams(location.search).get('cat') || 'all', { push: false });
+    root.classList.add('catalog-ready');
+    const first = () => { if (!played) { played = true; play(cards.filter(c => !c.hidden)); } };
+    if ('IntersectionObserver' in window) {
+      const io = new IntersectionObserver((es, ob) => { if (es[0].isIntersecting) { first(); ob.disconnect(); } }, { threshold: .1 });
+      io.observe(grid);
+    } else { first(); }
+  }
 
   /* ---------- Carousel Featured ---------- */
   const track_ = $('#feat-track');
@@ -134,6 +204,42 @@
       msg.className = 'form-msg err'; msg.textContent = 'Network error. Please try again or use WhatsApp.';
     } finally { btn.disabled = false; }
   });
+
+  /* ---------- Reveal on scroll (stagger per sibling) ---------- */
+  const revealSel = 'main .eyebrow, main h2, main .lead, .trust li, .cat, .spot-photo, .specs li, .about-grid > *, .stats > *, '
+    + '.steps li, .gallery figure, .cta-grid > *, .alt-contact, .feat-track .card, .grid-products .card, .pdp-photos img, .pdp-info, .crumbs';
+  const revealTargets = $$(revealSel).filter(el => !el.closest('.hero, #catalog-grid, .finish, .menu'));
+  if ('IntersectionObserver' in window && revealTargets.length) {
+    root.classList.add('reveal-ready');
+    const rio = new IntersectionObserver(entries => entries.forEach(e => {
+      if (!e.isIntersecting) return;
+      e.target.classList.add('is-visible'); rio.unobserve(e.target);
+    }), { rootMargin: '0px 0px -8% 0px', threshold: .08 });
+    revealTargets.forEach(el => {
+      const idx = [...el.parentElement.children].indexOf(el);
+      el.setAttribute('data-reveal', '');
+      el.style.setProperty('--d', Math.min(idx, 5) * 70 + 'ms');
+      rio.observe(el);
+    });
+  }
+
+  /* ---------- Count-up statistik (angka saja, placeholder "X+" dilewati) ---------- */
+  if (!reduceMotion && 'IntersectionObserver' in window) {
+    const nums = $$('.stats b').map(b => ({ b, m: b.textContent.trim().match(/^(\D*)(\d[\d,.]*)(.*)$/) })).filter(o => o.m);
+    const cio = new IntersectionObserver(entries => entries.forEach(e => {
+      if (!e.isIntersecting) return;
+      cio.unobserve(e.target);
+      const o = nums.find(n => n.b === e.target), [, pre, num, post] = o.m;
+      const end = parseFloat(num.replace(/,/g, '')), t0 = performance.now(), dur = 1100;
+      const tick = now => {
+        const p = Math.min(1, (now - t0) / dur), v = Math.round(end * (1 - Math.pow(1 - p, 3)));
+        o.b.textContent = pre + v.toLocaleString('en-US') + post;
+        if (p < 1) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }), { threshold: .6 });
+    nums.forEach(o => cio.observe(o.b));
+  }
 
   /* ---------- Scroll depth 25/50/75/100 ---------- */
   const fired = new Set();
